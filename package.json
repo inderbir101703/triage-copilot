@@ -1,0 +1,41 @@
+{
+  "name": "triage-copilot",
+  "version": "1.0.0",
+  "description": "",
+  "homepage": "https://github.com/inderbir101703/triage-copilot#readme",
+  "bugs": {
+    "url": "https://github.com/inderbir101703/triage-copilot/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/inderbir101703/triage-copilot.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+  "build": "tsc -p tsconfig.json",
+  "start": "node dist/server.js",
+  "test": "jest"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "helmet": "^8.3.0",
+    "pg": "^8.22.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.1.2",
+    "jest": "^30.4.2",
+    "ts-jest": "^29.4.12",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}
