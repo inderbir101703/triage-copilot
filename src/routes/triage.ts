@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
+import { triageQueue } from "../queue/triageQueue";
 import { evaluateSafety } from "../modules/safetyRules";
 
 export const triageRouter = Router();
@@ -10,6 +11,27 @@ const TriageRequestSchema = z.object({
   notes: z.string().optional(),
 });
 
+triageRouter.post("/triage", async (req: Request, res: Response) => {
+  const parsed = TriageRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.flatten() });
+  }
+
+  const safety = evaluateSafety(parsed.data);
+
+  if (safety.escalate) {
+    return res.status(200).json({ escalate: true, severity: safety.severity, reason: safety.reason });
+  }
+
+
+  const job = await triageQueue.add("process-triage", { symptoms: parsed.data.symptoms });
+
+  return res.status(202).json({
+    escalate: false,
+    message: "Request queued for processing",
+    jobId: job.id,
+  });
+});
 triageRouter.post("/triage", (req: Request, res: Response) => {
   const parsed = TriageRequestSchema.safeParse(req.body);
 
