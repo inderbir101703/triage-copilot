@@ -32,6 +32,16 @@ triageRouter.post("/triage", async (req: Request, res: Response) => {
     jobId: job.id,
   });
 });
+triageRouter.get("/triage/:jobId", async (req: Request, res: Response) => {
+    const jobId = req.params.jobId as string;
+  const job = await triageQueue.getJob(jobId);
+  if (!job) return res.status(404).json({ error: "Job not found" });
+
+  const state = await job.getState();
+  const result = job.returnvalue;
+
+  return res.json({ jobId: job.id, state, result });
+});
 triageRouter.post("/triage", (req: Request, res: Response) => {
   const parsed = TriageRequestSchema.safeParse(req.body);
 
