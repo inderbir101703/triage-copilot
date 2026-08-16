@@ -23,8 +23,18 @@ triageRouter.post("/triage", async (req: Request, res: Response) => {
     return res.status(200).json({ escalate: true, severity: safety.severity, reason: safety.reason });
   }
 
-
-  const job = await triageQueue.add("process-triage", { symptoms: parsed.data.symptoms });
+//adding retries limit and delay in case of failed job
+ const job = await triageQueue.add(
+  "process-triage",
+  { symptoms: parsed.data.symptoms },
+  {
+    attempts: 3,
+    backoff: {
+      type: "exponential",
+      delay: 2000,
+    },
+  }
+);
 
   return res.status(202).json({
     escalate: false,

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
 import { connection } from "./triageQueue";
+import CircuitBreaker from "opossum";
 import OpenAI from "openai";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -21,14 +22,27 @@ async function callLLM(symptoms: string[]): Promise<string> {
     ],
   });
 
-  return response.choices[0]?.message?.content ?? "No response generated.";
+  const text = response.choices[0]?.message?.content;
+    if (!text) throw new Error("No response generated.");
+  return text;
 }
+
+//circuitbreaker , if no response for 10 seconds then it assumes failure and 50% calls should fail to become open and half open after 30s
+const breaker = new CircuitBreaker(callLLM, {
+  timeout: 10000,
+  errorThresholdPercentage: 50,
+  resetTimeout: 30000,
+});
+
+breaker.on("open", () => console.log("Circuit breaker OPEN — OpenAI calls paused"));
+breaker.on("halfOpen", () => console.log("Circuit breaker HALF-OPEN — testing OpenAI"));
+breaker.on("close", () => console.log("Circuit breaker CLOSED — OpenAI calls resumed"));
 
 export const triageWorker = new Worker(
   "triage-jobs",
   async (job) => {
-    console.log(`Processing job ${job.id}...`);
-    const result = await callLLM(job.data.symptoms);
+     console.log(`Processing job ${job.id}...`);
+    const result = await breaker.fire(job.data.symptoms);
     console.log(`Job ${job.id} done.`);
     return result;
   },
