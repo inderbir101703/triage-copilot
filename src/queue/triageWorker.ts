@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
-import { connection } from "./triageQueue";
 import CircuitBreaker from "opossum";
 import OpenAI from "openai";
+import { triageDeadLetterQueue } from "./triageQueue";
+import { connection } from "./triageQueue";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -48,3 +49,22 @@ export const triageWorker = new Worker(
   },
   { connection }
 );
+
+
+
+triageWorker.on("failed", async (job, err) => {
+  if (!job) return;
+
+  const attemptsMade = job.attemptsMade;
+  const maxAttempts = job.opts.attempts ?? 1;
+
+  if (attemptsMade >= maxAttempts) {
+    console.log(`Job ${job.id} permanently failed after ${attemptsMade} attempts. Moving to dead letter queue.`);
+    await triageDeadLetterQueue.add("dead-triage-job", {
+      originalJobId: job.id,
+      symptoms: job.data.symptoms,
+      failedReason: err.message,
+      failedAt: new Date().toISOString(),
+    });
+  }
+});

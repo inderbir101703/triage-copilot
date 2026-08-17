@@ -9,3 +9,4 @@ export const connection = new IORedis(process.env.REDIS_URL!, {
 
 
 export const triageQueue = new Queue("triage-jobs", { connection });
+export const triageDeadLetterQueue = new Queue("triage-jobs-dead-letter", { connection });
