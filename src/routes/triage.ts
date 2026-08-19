@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { z } from "zod";
+import {pool} from "../db/client";
 import { triageQueue } from "../queue/triageQueue";
 import { evaluateSafety } from "../modules/safetyRules";
 
@@ -20,6 +21,18 @@ triageRouter.post("/triage", async (req: Request, res: Response) => {
   const safety = evaluateSafety(parsed.data);
 
   if (safety.escalate) {
+     await pool.query(
+    `INSERT INTO triage_sessions (symptoms, age_years, notes, safety_escalated, safety_matched_rule, severity)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      parsed.data.symptoms,
+      parsed.data.ageYears ?? null,
+      parsed.data.notes ?? null,
+      true,
+      safety.matchedRule ?? null,
+      safety.severity,
+    ]
+  );
     return res.status(200).json({ escalate: true, severity: safety.severity, reason: safety.reason });
   }
 

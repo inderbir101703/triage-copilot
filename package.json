@@ -30,7 +30,7 @@
     "ioredis": "^6.0.0",
     "openai": "^7.4.0",
     "opossum": "^10.0.0",
-    "pg": "^8.22.0",
+    "pg": "^8.23.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -39,6 +39,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^26.1.2",
     "@types/opossum": "^8.1.9",
+    "@types/pg": "^8.23.1",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
     "tsx": "^4.23.1",
