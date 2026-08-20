@@ -8,6 +8,7 @@ export interface CacheResult {
 }
 
 export async function checkCache(embedding: number[]): Promise<CacheResult> {
+  try{   
   const vectorLiteral = `[${embedding.join(",")}]`;
 
   const { rows } = await pool.query(
@@ -17,7 +18,6 @@ export async function checkCache(embedding: number[]): Promise<CacheResult> {
      LIMIT 1`,
     [vectorLiteral]
   );
-
   if (rows.length === 0 || parseFloat(rows[0].similarity) < SIMILARITY_THRESHOLD) {
     return { hit: false };
   }
@@ -25,6 +25,10 @@ export async function checkCache(embedding: number[]): Promise<CacheResult> {
   await pool.query(`UPDATE response_cache SET hit_count = hit_count + 1 WHERE id = $1`, [rows[0].id]);
 
   return { hit: true, response: rows[0].response };
+  } catch (err) {
+    console.error("checkCache: ERROR", err);
+    throw err;
+  }
 }
 
 export async function saveToCache(queryText: string, embedding: number[], response: string): Promise<void> {

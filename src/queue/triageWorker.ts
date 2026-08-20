@@ -2,13 +2,17 @@ import "dotenv/config";
 import { Worker } from "bullmq";
 import CircuitBreaker from "opossum";
 import OpenAI from "openai";
+import { pool } from "../db/client";
 import { triageDeadLetterQueue } from "./triageQueue";
 import { connection } from "./triageQueue";
 import { checkCache, saveToCache } from "../modules/semanticCache";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
-async function callLLM(symptoms: string[]): Promise<string> {
+interface LLMResult {
+  text: string;
+  tokensUsed: number;
+}
+async function callLLM(symptoms: string[]): Promise<LLMResult> {
   const response = await client.chat.completions.create({
     model: "gpt-4o",
     max_tokens: 500,
@@ -26,7 +30,9 @@ async function callLLM(symptoms: string[]): Promise<string> {
 
   const text = response.choices[0]?.message?.content;
   if (!text) throw new Error("No response generated.");
-  return text;
+  return {text,
+     tokensUsed: response.usage?.total_tokens ?? 0
+  };
 }
 
 async function embedText(text: string): Promise<number[]> {
@@ -51,30 +57,51 @@ breaker.on("close", () => console.log("Circuit breaker CLOSED — OpenAI calls r
 export const triageWorker = new Worker(
   "triage-jobs",
   async (job) => {
+    const startTime = Date.now();
     console.log(`Processing job ${job.id}...`);
 
     const queryText = job.data.symptoms.join(", ");
     const embedding = await embedText(queryText);
-
+ 
     const cached = await checkCache(embedding);
+   let result: string;
+    let cacheHit = false;
+    let tokensUsed = 0;
+
     if (cached.hit && cached.response) {
       console.log(`Job ${job.id}: cache hit`);
-      return cached.response;
+      result = cached.response;
+      cacheHit = true;
     }
+    else{ 
 
     console.log(`Job ${job.id}: cache miss, calling LLM`);
-    const result = await breaker.fire(job.data.symptoms) as string;
-    await saveToCache(queryText, embedding, result);
+  const llmResult = await breaker.fire(job.data.symptoms) as LLMResult;
+      result = llmResult.text;
+      tokensUsed = llmResult.tokensUsed;
+      await saveToCache(queryText, embedding, result);
+  
+  }
 
-    console.log(`Job ${job.id} done.`);
+ const latencyMs = Date.now() - startTime;
+    console.log(`Job ${job.id} done in ${latencyMs}ms (cache: ${cacheHit}, tokens: ${tokensUsed})`);
+
+    await pool.query(
+      `INSERT INTO triage_sessions (symptoms, safety_escalated, severity, llm_response, cache_hit, job_id, latency_ms, tokens_used)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [job.data.symptoms, false, "routine", result, cacheHit, job.id, latencyMs, tokensUsed]
+    );
+
     return result;
-  },
+},
   { connection }
 );
 
 triageWorker.on("failed", async (job, err) => {
   if (!job) return;
 
+  console.error(`Job ${job.id} attempt failed:`, err.message);
+    console.log(`Job ${job.id} attempt failed:`, err.message);
   const attemptsMade = job.attemptsMade;
   const maxAttempts = job.opts.attempts ?? 1;
 
