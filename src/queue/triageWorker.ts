@@ -6,6 +6,7 @@ import { pool } from "../db/client";
 import { triageDeadLetterQueue } from "./triageQueue";
 import { connection } from "./triageQueue";
 import { checkCache, saveToCache } from "../modules/semanticCache";
+import { checkExactCache, saveToExactCache } from "../modules/exactCache";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 interface LLMResult {
@@ -60,6 +61,24 @@ export const triageWorker = new Worker(
     const startTime = Date.now();
     console.log(`Processing job ${job.id}...`);
 
+//exact cache
+const exactHit = await checkExactCache(job.data.symptoms);
+    if (exactHit) {
+      const latencyMs = Date.now() - startTime;
+      console.log(`Job ${job.id}: exact cache hit (${latencyMs}ms)`);
+
+      await pool.query(
+        `INSERT INTO triage_sessions (symptoms, safety_escalated, severity, llm_response, cache_hit, job_id, latency_ms, tokens_used)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [job.data.symptoms, false, "routine", exactHit, true, job.id, latencyMs, 0]
+      );
+
+      return exactHit;
+    }
+
+
+
+   // not exact cache, but semantic cache
     const queryText = job.data.symptoms.join(", ");
     const embedding = await embedText(queryText);
  
@@ -82,7 +101,7 @@ export const triageWorker = new Worker(
       await saveToCache(queryText, embedding, result);
   
   }
-
+ await saveToExactCache(job.data.symptoms, result);
  const latencyMs = Date.now() - startTime;
     console.log(`Job ${job.id} done in ${latencyMs}ms (cache: ${cacheHit}, tokens: ${tokensUsed})`);
 
