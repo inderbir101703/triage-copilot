@@ -2,7 +2,7 @@ import { connection } from "../queue/triageQueue";
 
 const TTL_SECONDS = 60 * 60 * 24; // 1 day
 
-function cacheKey(symptoms: string[]): string {
+export function cacheKey(symptoms: string[]): string {
   const normalized = symptoms.map((s) => s.toLowerCase().trim()).sort().join("|");
   return `exact-cache:${normalized}`;
 }
